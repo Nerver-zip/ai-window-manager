@@ -66,8 +66,12 @@ export function runMigrations(db: SqliteDatabase, migrationsDir: string, now = D
     if (applied.has(version)) continue;
     const sql = fs.readFileSync(migration.path, 'utf8');
     const requiresForeignKeysOff = /^-- awm:requires-foreign-keys-off(?:\r?\n|$)/.test(sql);
+    const requiresMemoryTempStore = /^-- awm:temp-store-memory(?:\r?\n|$)/.test(sql);
+    const requiresImmediateTransaction = /^-- awm:transaction-immediate(?:\r?\n|$)/.test(sql);
     const previousForeignKeys = db.pragma('foreign_keys', { simple: true }) as number;
+    const previousTempStore = db.pragma('temp_store', { simple: true }) as number;
     try {
+      if (requiresMemoryTempStore) db.pragma('temp_store = MEMORY');
       if (requiresForeignKeysOff) {
         db.pragma('foreign_keys = OFF');
         if (db.pragma('foreign_keys', { simple: true }) !== 0) {
@@ -82,8 +86,10 @@ export function runMigrations(db: SqliteDatabase, migrationsDir: string, now = D
           now(),
         );
       });
-      apply();
+      if (requiresImmediateTransaction) apply.immediate();
+      else apply();
     } finally {
+      if (requiresMemoryTempStore) db.pragma(`temp_store = ${previousTempStore}`);
       if (requiresForeignKeysOff) {
         db.pragma(`foreign_keys = ${previousForeignKeys === 1 ? 'ON' : 'OFF'}`);
       }

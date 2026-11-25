@@ -176,6 +176,7 @@ describe('retiring the Antigravity Argon quota migration', () => {
     previous.close();
 
     const upgraded = openDatabase(file);
+    expect(upgraded.pragma('temp_store', { simple: true })).toBe(0);
     const policyRows = upgraded
       .prepare('SELECT id, scope, enabled, kind, config_json FROM schedule_policies ORDER BY id')
       .all();
@@ -227,12 +228,12 @@ describe('retiring the Antigravity Argon quota migration', () => {
           "SELECT type, data_json FROM events WHERE type = 'schedule_policy_retired' ORDER BY id",
         )
         .all(),
-    ).toHaveLength(2);
+    ).toHaveLength(0);
     expect(
       upgraded
         .prepare("SELECT type FROM events WHERE reason_code = 'ANTIGRAVITY_ARGON_SCOPE_RETIRED'")
         .all(),
-    ).toHaveLength(6);
+    ).toHaveLength(0);
     expect(
       upgraded
         .prepare(
@@ -248,21 +249,24 @@ describe('retiring the Antigravity Argon quota migration', () => {
         .prepare("SELECT state, external_id FROM provider_cleanup_jobs WHERE id = 'cleanup-argon'")
         .get(),
     ).toEqual({ state: 'pending', external_id: 'synthetic-conversation-id' });
+    expect(upgraded.prepare('SELECT COUNT(*) AS count FROM window_samples').get()).toEqual({
+      count: 0,
+    });
+    expect(upgraded.prepare('SELECT COUNT(*) AS count FROM usage_intervals').get()).toEqual({
+      count: 0,
+    });
     expect(
       upgraded
-        .prepare('SELECT window_kind, COUNT(*) AS count FROM window_samples GROUP BY window_kind')
-        .get(),
-    ).toEqual({ window_kind: 'antigravity_argon_weekly', count: 1 });
-    expect(
-      upgraded
-        .prepare('SELECT window_kind, COUNT(*) AS count FROM usage_intervals GROUP BY window_kind')
-        .get(),
-    ).toEqual({ window_kind: 'antigravity_argon_weekly', count: 1 });
-    expect(
-      upgraded
-        .prepare('SELECT window_kind FROM usage_series_state WHERE provider_id = ?')
+        .prepare('SELECT COUNT(*) AS count FROM usage_series_state WHERE provider_id = ?')
         .get('antigravity'),
-    ).toEqual({ window_kind: 'antigravity_argon_weekly' });
+    ).toEqual({ count: 0 });
+    expect(
+      upgraded
+        .prepare(
+          "SELECT COUNT(*) AS count FROM action_intents WHERE lower(explanation_json) LIKE '%argon%'",
+        )
+        .get(),
+    ).toEqual({ count: 0 });
     const observation = JSON.parse(
       (
         upgraded
@@ -277,11 +281,9 @@ describe('retiring the Antigravity Argon quota migration', () => {
     ]);
     expect(
       upgraded
-        .prepare(
-          "SELECT data_json FROM events WHERE type = 'schedule_policy_retired' AND data_json LIKE '%retired-argon-disabled%'",
-        )
+        .prepare("SELECT COUNT(*) AS count FROM events WHERE lower(data_json) LIKE '%argon%'")
         .get(),
-    ).toBeDefined();
+    ).toEqual({ count: 0 });
     expect(upgraded.pragma('foreign_key_check')).toEqual([]);
     expect(upgraded.pragma('integrity_check', { simple: true })).toBe('ok');
     expect(() =>
@@ -302,7 +304,7 @@ describe('retiring the Antigravity Argon quota migration', () => {
           "SELECT COUNT(*) AS count FROM events WHERE reason_code = 'ANTIGRAVITY_ARGON_SCOPE_RETIRED'",
         )
         .get(),
-    ).toEqual({ count: 6 });
+    ).toEqual({ count: 0 });
     expect(reopened.pragma('foreign_key_check')).toEqual([]);
     reopened.close();
   });

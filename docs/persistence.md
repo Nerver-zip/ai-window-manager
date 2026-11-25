@@ -234,6 +234,11 @@ The forward-only schema currently consists of:
   intervals, cycles, events and exact cleanup jobs. The rebuilt SQLite CHECK
   constraint prevents new `argon` policies. Back up before upgrade; rollback
   requires restoring a compatible backup.
+- `migrations/017_purge_retired_argon_history.sql` removes retired Antigravity
+  Argon samples, derived usage, cycle evidence, event records, and target details
+  from durable intent explanations. Durable action intents and their dedupe keys
+  remain to prevent duplicate actions and preserve uncertain-outcome safety;
+  disposable provider cleanup obligations also remain until deletion succeeds.
 
 `src/storage/database.ts` applies numbered migrations transactionally, records the
 applied version and timestamp in `schema_migrations`, enables WAL, foreign keys
